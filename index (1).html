@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>On-Chain Ballot — Voting.sol Client</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
+<style>
+  :root{
+    --ink:#12161d;
+    --ink-2:#1b222c;
+    --ink-3:#242d39;
+    --paper:#ece4d2;
+    --paper-2:#e2d8c1;
+    --paper-line:#c9bfa4;
+    --paper-ink:#2a2118;
+    --brass:#b98d3e;
+    --brass-dark:#8c6a2a;
+    --seal-red:#7a2e2e;
+    --seal-red-bright:#a5453f;
+    --stamp-green:#3f6b4f;
+    --stamp-green-bright:#4f8563;
+    --text-light:#ede9e0;
+    --text-muted:#8b93a0;
+    --radius:2px;
+  }
+
+  *{ box-sizing:border-box; }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important; }
+  }
+
+  body{
+    margin:0;
+    background:
+      radial-gradient(circle at 15% 0%, #1a2129 0%, transparent 45%),
+      radial-gradient(circle at 85% 100%, #171d24 0%, transparent 45%),
+      var(--ink);
+    color:var(--text-light);
+    font-family:'IBM Plex Sans', sans-serif;
+    min-height:100vh;
+    line-height:1.5;
+  }
+
+  a{ color:var(--brass); }
+
+  .wrap{
+    max-width:840px;
+    margin:0 auto;
+    padding:40px 20px 80px;
+  }
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    gap:20px;
+    flex-wrap:wrap;
+    margin-bottom:36px;
+    padding-bottom:20px;
+    border-bottom:1px solid #2a3340;
+  }
+  .eyebrow{
+    text-transform:uppercase;
+    letter-spacing:.14em;
+    font-size:11px;
+    color:var(--brass);
+    font-weight:600;
+    margin:0 0 6px;
+  }
+  h1{
+    font-family:'Fraunces', serif;
+    font-weight:600;
+    font-size:clamp(28px, 5vw, 40px);
+    margin:0;
+    letter-spacing:-0.01em;
+  }
+  .sub{
+    color:var(--text-muted);
+    font-size:14px;
+    margin-top:8px;
+    max-width:46ch;
+  }
+
+  #walletBtn{
+    background:var(--ink-3);
+    border:1px solid #34404e;
+    color:var(--text-light);
+    padding:10px 18px;
+    border-radius:var(--radius);
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:13px;
+    font-weight:500;
+    cursor:pointer;
+    white-space:nowrap;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  #walletBtn:hover{ border-color:var(--brass); }
+  #walletBtn:focus-visible{ outline:2px solid var(--brass); outline-offset:2px; }
+  #walletBtn.connected{ color:var(--stamp-green-bright); border-color:var(--stamp-green); }
+  #netLabel{
+    display:block;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10px;
+    color:var(--text-muted);
+    margin-top:6px;
+    text-align:right;
+  }
+
+  /* ---------- Setup card (before contract loaded) ---------- */
+  .setup{
+    background:var(--ink-2);
+    border:1px solid #2a3340;
+    border-radius:var(--radius);
+    padding:24px;
+    margin-bottom:28px;
+  }
+  .setup h2{
+    font-family:'Fraunces', serif;
+    font-size:17px;
+    margin:0 0 4px;
+    font-weight:600;
+  }
+  .setup p{ color:var(--text-muted); font-size:13px; margin:0 0 16px; }
+  .field-row{ display:flex; gap:10px; flex-wrap:wrap; }
+  input[type=text]{
+    flex:1 1 320px;
+    background:var(--ink);
+    border:1px solid #34404e;
+    color:var(--text-light);
+    padding:11px 14px;
+    border-radius:var(--radius);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+  }
+  input[type=text]:focus-visible{ outline:2px solid var(--brass); outline-offset:1px; }
+  input[type=text]::placeholder{ color:#5a6472; }
+
+  button.primary{
+    background:var(--brass);
+    color:#1b1305;
+    border:none;
+    padding:11px 20px;
+    border-radius:var(--radius);
+    font-weight:600;
+    font-size:13px;
+    cursor:pointer;
+    transition:background .15s ease;
+  }
+  button.primary:hover{ background:#cc9d49; }
+  button.primary:disabled{ background:#4a4636; color:#8a8570; cursor:not-allowed; }
+  button.primary:focus-visible{ outline:2px solid var(--text-light); outline-offset:2px; }
+
+  #statusMsg{
+    margin-top:14px;
+    font-size:12.5px;
+    font-family:'IBM Plex Mono', monospace;
+    padding:10px 12px;
+    border-radius:var(--radius);
+    display:none;
+  }
+  #statusMsg.show{ display:block; }
+  #statusMsg.err{ background:rgba(122,46,46,.25); color:#e0a9a4; border:1px solid var(--seal-red); }
+  #statusMsg.ok{ background:rgba(63,107,79,.22); color:#a9d6ba; border:1px solid var(--stamp-green); }
+  #statusMsg.pending{ background:rgba(185,141,62,.15); color:#e3c583; border:1px solid var(--brass-dark); }
+
+  /* ---------- Ballot document ---------- */
+  #ballot{ display:none; }
+  #ballot.show{ display:block; }
+
+  .ballot-card{
+    position:relative;
+    background:
+      repeating-linear-gradient(var(--paper), var(--paper) 38px, var(--paper-line) 39px);
+    background-color:var(--paper);
+    color:var(--paper-ink);
+    border-radius:var(--radius);
+    padding:36px 32px 30px;
+    transform:rotate(-0.35deg);
+    box-shadow:0 30px 60px -20px rgba(0,0,0,.55), 0 2px 0 var(--paper-2);
+  }
+
+  .stamp{
+    position:absolute;
+    top:-18px;
+    right:24px;
+    width:96px;
+    height:96px;
+    border-radius:50%;
+    border:3px double var(--stamp-color, #7a828e);
+    color:var(--stamp-color, #7a828e);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    transform:rotate(9deg);
+    font-family:'Fraunces', serif;
+    font-weight:700;
+    font-size:13px;
+    letter-spacing:.05em;
+    text-transform:uppercase;
+    line-height:1.25;
+    background:rgba(236,228,210,.6);
+    mix-blend-mode:multiply;
+  }
+  .stamp.created{ --stamp-color:#7a828e; }
+  .stamp.voting{ --stamp-color:var(--stamp-green); }
+  .stamp.ended{ --stamp-color:var(--seal-red); }
+
+  .ballot-head{
+    border-bottom:2px solid var(--paper-ink);
+    padding-bottom:14px;
+    margin-bottom:20px;
+  }
+  .ballot-head .eyebrow2{
+    text-transform:uppercase;
+    letter-spacing:.14em;
+    font-size:10.5px;
+    color:var(--brass-dark);
+    font-weight:600;
+    margin:0 0 4px;
+  }
+  .ballot-head h2{
+    font-family:'Fraunces', serif;
+    font-size:22px;
+    margin:0;
+    font-weight:600;
+  }
+  .meta-row{
+    display:flex;
+    gap:18px;
+    flex-wrap:wrap;
+    margin-top:10px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11.5px;
+    color:#5a5041;
+  }
+
+  .candidates{ list-style:none; margin:0 0 24px; padding:0; }
+  .candidate{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    padding:13px 0;
+    border-bottom:1px dashed var(--paper-line);
+  }
+  .candidate:last-child{ border-bottom:none; }
+  .cnum{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    color:var(--brass-dark);
+    width:26px;
+    flex-shrink:0;
+  }
+  .cname{
+    font-family:'Fraunces', serif;
+    font-size:16.5px;
+    font-weight:500;
+    flex:1;
+  }
+  .cbar-wrap{ flex:1; }
+  .cbar-track{
+    background:rgba(42,33,24,.12);
+    border-radius:3px;
+    height:8px;
+    overflow:hidden;
+    margin-top:5px;
+  }
+  .cbar-fill{
+    height:100%;
+    background:var(--brass);
+    width:0%;
+    transition:width .5s ease;
+  }
+  .cbar-fill.winner{ background:var(--stamp-green); }
+  .cvotes{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11.5px;
+    color:#5a5041;
+  }
+
+  button.vote{
+    background:transparent;
+    border:1.5px solid var(--paper-ink);
+    color:var(--paper-ink);
+    padding:7px 16px;
+    border-radius:20px;
+    font-family:'IBM Plex Sans', sans-serif;
+    font-size:12px;
+    font-weight:600;
+    cursor:pointer;
+    transition:background .15s ease, color .15s ease;
+  }
+  button.vote:hover:not(:disabled){ background:var(--paper-ink); color:var(--paper); }
+  button.vote:disabled{ opacity:.35; cursor:not-allowed; }
+  button.vote:focus-visible{ outline:2px solid var(--brass-dark); outline-offset:2px; }
+
+  .note{
+    font-size:12px;
+    color:#6b5f4c;
+    font-style:italic;
+    margin:0;
+  }
+
+  /* ---------- Admin drawer ---------- */
+  .admin{
+    margin-top:26px;
+    padding-top:18px;
+    border-top:2px solid var(--paper-ink);
+  }
+  .admin .eyebrow2{
+    text-transform:uppercase;
+    letter-spacing:.14em;
+    font-size:10.5px;
+    color:var(--brass-dark);
+    font-weight:600;
+    margin:0 0 10px;
+  }
+  .admin-actions{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button.official{
+    background:var(--paper-ink);
+    color:var(--paper);
+    border:none;
+    padding:10px 18px;
+    border-radius:var(--radius);
+    font-weight:600;
+    font-size:12.5px;
+    cursor:pointer;
+  }
+  button.official:hover{ background:#41352a; }
+  button.official:disabled{ opacity:.35; cursor:not-allowed; }
+  button.official:focus-visible{ outline:2px solid var(--brass-dark); outline-offset:2px; }
+  button.official.danger{ background:var(--seal-red); color:#f4e4e2; }
+  button.official.danger:hover{ background:var(--seal-red-bright); }
+
+  /* ---------- How-to ---------- */
+  details{
+    margin-top:26px;
+    background:var(--ink-2);
+    border:1px solid #2a3340;
+    border-radius:var(--radius);
+    padding:16px 20px;
+  }
+  summary{
+    cursor:pointer;
+    font-weight:600;
+    font-size:13.5px;
+    color:var(--text-light);
+  }
+  summary:focus-visible{ outline:2px solid var(--brass); }
+  details ol{ color:var(--text-muted); font-size:13px; padding-left:20px; margin:14px 0 0; }
+  details li{ margin-bottom:8px; }
+  details code{
+    background:var(--ink);
+    padding:2px 6px;
+    border-radius:3px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    color:#e3c583;
+  }
+
+  footer{
+    margin-top:40px;
+    text-align:center;
+    font-size:11.5px;
+    color:#4a5361;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <p class="eyebrow">Voting.sol Client</p>
+      <h1>On&#8209;Chain Ballot</h1>
+      <p class="sub">เชื่อมต่อกระเป๋า MetaMask เพื่ออ่านสถานะและลงคะแนนบน Smart Contract Voting.sol โดยตรง</p>
+    </div>
+    <div>
+      <button id="walletBtn">เชื่อมต่อ MetaMask</button>
+      <span id="netLabel"></span>
+    </div>
+  </header>
+
+  <div class="setup">
+    <h2>โหลดสัญญาโหวต</h2>
+    <p>วางที่อยู่ (address) ของ Voting.sol ที่ deploy แล้วบนเครือข่ายที่กระเป๋าคุณเชื่อมอยู่</p>
+    <div class="field-row">
+      <input type="text" id="contractInput" placeholder="0x..." />
+      <button class="primary" id="loadBtn">โหลดสัญญา</button>
+    </div>
+    <div id="statusMsg"></div>
+  </div>
+
+  <div id="ballot">
+    <div class="ballot-card">
+      <div class="stamp created" id="stamp">Created</div>
+      <div class="ballot-head">
+        <p class="eyebrow2">Official Ballot</p>
+        <h2 id="ballotTitle">การลงคะแนนเสียง</h2>
+        <div class="meta-row">
+          <span id="metaAddress"></span>
+          <span id="metaState"></span>
+        </div>
+      </div>
+
+      <ul class="candidates" id="candidateList"></ul>
+      <p class="note" id="ballotNote"></p>
+
+      <div class="admin">
+        <p class="eyebrow2">Official Actions</p>
+        <div class="admin-actions">
+          <button class="official" id="startBtn">เริ่มโหวต (Start Vote)</button>
+          <button class="official danger" id="endBtn">ปิดโหวต (End Vote)</button>
+        </div>
+        <p class="note" style="margin-top:10px;">ปุ่มเหล่านี้ทำงานได้เฉพาะบัญชีที่ deploy สัญญานี้ (officialAddress) เท่านั้น — บัญชีอื่นจะถูก revert</p>
+      </div>
+    </div>
+  </div>
+
+  <details>
+    <summary>วิธีใช้งาน</summary>
+    <ol>
+      <li>Deploy <code>Voting.sol</code> ผ่าน Remix IDE พร้อมส่งรายชื่อผู้สมัคร (string[]) เข้า constructor</li>
+      <li>คัดลอกที่อยู่สัญญา (contract address) ที่ได้หลัง deploy มาวางในช่องด้านบน แล้วกด "โหลดสัญญา"</li>
+      <li>กด "เชื่อมต่อ MetaMask" และตรวจสอบว่าเลือกเครือข่ายเดียวกับที่ deploy ไว้</li>
+      <li>บัญชี official (ผู้ deploy) กด "เริ่มโหวต" เพื่อเปิดสถานะ Voting</li>
+      <li>ผู้ใช้แต่ละบัญชีกดโหวตผู้สมัครได้คนละ 1 ครั้ง</li>
+      <li>บัญชี official กด "ปิดโหวต" เพื่อเปลี่ยนสถานะเป็น Ended แล้วหน้าเว็บจะแสดงผลคะแนนทั้งหมด</li>
+    </ol>
+  </details>
+
+  <footer>ต้องติดตั้งส่วนขยาย MetaMask และเชื่อมต่อกับเครือข่ายที่ deploy สัญญาไว้ &middot; หน้านี้เป็นเพียง client เท่านั้น ไม่ได้ deploy สัญญาให้</footer>
+</div>
+
+<script>
+const ABI = [
+  {"inputs":[{"internalType":"string[]","name":"candidateNames","type":"string[]"}],"stateMutability":"nonpayable","type":"constructor"},
+  {"inputs":[],"name":"candidateCount","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
+  {"inputs":[{"internalType":"uint256","name":"","type":"uint256"}],"name":"candidateList","outputs":[{"internalType":"string","name":"","type":"string"}],"stateMutability":"view","type":"function"},
+  {"inputs":[],"name":"endVote","outputs":[],"stateMutability":"nonpayable","type":"function"},
+  {"inputs":[],"name":"startVote","outputs":[],"stateMutability":"nonpayable","type":"function"},
+  {"inputs":[],"name":"state","outputs":[{"internalType":"enum Voting.State","name":"","type":"uint8"}],"stateMutability":"view","type":"function"},
+  {"inputs":[{"internalType":"string","name":"candidate","type":"string"}],"name":"totalVotesFor","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
+  {"inputs":[{"internalType":"string","name":"candidate","type":"string"}],"name":"voteForCandidate","outputs":[],"stateMutability":"nonpayable","type":"function"}
+];
+
+const STATE_NAMES = ["Created", "Voting", "Ended"];
+const STATE_LABELS_TH = ["ยังไม่เริ่ม", "กำลังโหวต", "ปิดโหวตแล้ว"];
+
+let provider, signer, contract, currentAccount, contractAddress;
+
+const $ = (id) => document.getElementById(id);
+
+function toNum(v){
+  if (v && typeof v.toNumber === 'function') return v.toNumber();
+  return Number(v);
+}
+
+function shortAddr(a){
+  return a ? a.slice(0,6) + '…' + a.slice(-4) : '';
+}
+
+function setStatus(msg, kind){
+  const el = $('statusMsg');
+  el.textContent = msg;
+  el.className = 'show ' + (kind || '');
+}
+
+function clearStatus(){
+  const el = $('statusMsg');
+  el.className = '';
+  el.textContent = '';
+}
+
+async function connectWallet(){
+  if (!window.ethereum){
+    setStatus('ไม่พบ MetaMask กรุณาติดตั้งส่วนขยายก่อน', 'err');
+    return;
+  }
+  try{
+    provider = new ethers.providers.Web3Provider(window.ethereum);
+    const accounts = await provider.send('eth_requestAccounts', []);
+    currentAccount = accounts[0];
+    signer = provider.getSigner();
+
+    const net = await provider.getNetwork();
+    $('netLabel').textContent = `${net.name !== 'unknown' ? net.name : 'chainId ' + net.chainId} · ${shortAddr(currentAccount)}`;
+    $('walletBtn').textContent = shortAddr(currentAccount);
+    $('walletBtn').classList.add('connected');
+
+    window.ethereum.on('accountsChanged', () => window.location.reload());
+    window.ethereum.on('chainChanged', () => window.location.reload());
+
+    if (contractAddress) attachContract();
+  }catch(e){
+    setStatus(e.message || 'เชื่อมต่อกระเป๋าไม่สำเร็จ', 'err');
+  }
+}
+
+function attachContract(){
+  contract = new ethers.Contract(contractAddress, ABI, signer || provider);
+  refreshBallot();
+}
+
+async function loadContract(){
+  const addr = $('contractInput').value.trim();
+  if (!ethers.utils.isAddress(addr)){
+    setStatus('ที่อยู่สัญญาไม่ถูกต้อง', 'err');
+    return;
+  }
+  contractAddress = addr;
+  clearStatus();
+
+  if (!provider){
+    if (window.ethereum){
+      provider = new ethers.providers.Web3Provider(window.ethereum);
+    }else{
+      setStatus('ไม่พบ MetaMask กรุณาติดตั้งส่วนขยายก่อน', 'err');
+      return;
+    }
+  }
+
+  try{
+    attachContract();
+    $('ballot').classList.add('show');
+    setStatus('โหลดสัญญาสำเร็จ', 'ok');
+  }catch(e){
+    setStatus(e.message || 'โหลดสัญญาไม่สำเร็จ', 'err');
+  }
+}
+
+async function refreshBallot(){
+  if (!contract) return;
+  try{
+    const state = toNum(await contract.state());
+    $('metaAddress').textContent = contractAddress;
+    $('metaState').textContent = 'สถานะ: ' + STATE_LABELS_TH[state] + ' (' + STATE_NAMES[state] + ')';
+
+    const stampEl = $('stamp');
+    stampEl.className = 'stamp ' + STATE_NAMES[state].toLowerCase();
+    stampEl.textContent = STATE_NAMES[state];
+
+    const count = toNum(await contract.candidateCount());
+    const names = [];
+    for (let i = 0; i < count; i++){
+      names.push(await contract.candidateList(i));
+    }
+
+    const listEl = $('candidateList');
+    listEl.innerHTML = '';
+
+    let totals = null;
+    if (state === 2){
+      totals = [];
+      for (const name of names){
+        totals.push(toNum(await contract.totalVotesFor(name)));
+      }
+    }
+    const maxVotes = totals ? Math.max(...totals, 0) : 0;
+
+    names.forEach((name, i) => {
+      const li = document.createElement('li');
+      li.className = 'candidate';
+
+      const num = document.createElement('span');
+      num.className = 'cnum';
+      num.textContent = String(i + 1).padStart(2, '0');
+      li.appendChild(num);
+
+      const nm = document.createElement('span');
+      nm.className = 'cname';
+      nm.textContent = name;
+      li.appendChild(nm);
+
+      if (state === 2 && totals){
+        const wrap = document.createElement('div');
+        wrap.className = 'cbar-wrap';
+        const track = document.createElement('div');
+        track.className = 'cbar-track';
+        const fill = document.createElement('div');
+        fill.className = 'cbar-fill' + (totals[i] === maxVotes && maxVotes > 0 ? ' winner' : '');
+        fill.style.width = maxVotes > 0 ? (totals[i] / maxVotes * 100) + '%' : '0%';
+        track.appendChild(fill);
+        wrap.appendChild(track);
+        li.appendChild(wrap);
+
+        const votes = document.createElement('span');
+        votes.className = 'cvotes';
+        votes.textContent = totals[i] + ' คะแนน';
+        li.appendChild(votes);
+      }else{
+        const btn = document.createElement('button');
+        btn.className = 'vote';
+        btn.textContent = 'โหวต';
+        btn.disabled = state !== 1 || !signer;
+        btn.onclick = () => castVote(name, btn);
+        li.appendChild(btn);
+      }
+
+      listEl.appendChild(li);
+    });
+
+    $('ballotNote').textContent =
+      state === 0 ? 'ยังไม่เริ่มโหวต รอบัญชี official กด "เริ่มโหวต"' :
+      state === 1 ? 'กำลังเปิดโหวต — แต่ละบัญชีลงคะแนนได้ 1 ครั้ง' :
+      'โหวตปิดแล้ว แสดงผลคะแนนสุดท้ายด้านบน';
+
+    $('startBtn').disabled = state !== 0 || !signer;
+    $('endBtn').disabled = state !== 1 || !signer;
+  }catch(e){
+    setStatus(e.message || 'อ่านข้อมูลสัญญาไม่สำเร็จ', 'err');
+  }
+}
+
+async function castVote(name, btn){
+  if (!signer){ setStatus('กรุณาเชื่อมต่อ MetaMask ก่อนโหวต', 'err'); return; }
+  btn.disabled = true;
+  setStatus('กำลังส่งธุรกรรมโหวต...', 'pending');
+  try{
+    const tx = await contract.connect(signer).voteForCandidate(name);
+    await tx.wait();
+    setStatus('โหวตสำเร็จ', 'ok');
+    refreshBallot();
+  }catch(e){
+    setStatus(parseErr(e), 'err');
+    btn.disabled = false;
+  }
+}
+
+async function callOfficial(fn, label){
+  if (!signer){ setStatus('กรุณาเชื่อมต่อ MetaMask ก่อน', 'err'); return; }
+  setStatus(`กำลัง${label}...`, 'pending');
+  try{
+    const tx = await contract.connect(signer)[fn]();
+    await tx.wait();
+    setStatus(`${label}สำเร็จ`, 'ok');
+    refreshBallot();
+  }catch(e){
+    setStatus(parseErr(e), 'err');
+  }
+}
+
+function parseErr(e){
+  return e?.error?.message || e?.data?.message || e?.reason || e?.message || 'ธุรกรรมล้มเหลว';
+}
+
+$('walletBtn').addEventListener('click', connectWallet);
+$('loadBtn').addEventListener('click', loadContract);
+$('startBtn').addEventListener('click', () => callOfficial('startVote', 'เริ่มโหวต'));
+$('endBtn').addEventListener('click', () => callOfficial('endVote', 'ปิดโหวต'));
+</script>
+</body>
+</html>
